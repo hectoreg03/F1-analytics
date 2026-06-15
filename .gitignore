@@ -1,0 +1,15 @@
+# Caché y temporales
+cache/
+cache_probe/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Datos y modelos generados (reproducibles desde el notebook)
+preliminary_data.csv
+prediccion_produccion.csv
+modelo_laptime_f1.joblib
+output/
+
+# Archivo interno de versiones anteriores (no forma parte de la entrega)
+legacy/

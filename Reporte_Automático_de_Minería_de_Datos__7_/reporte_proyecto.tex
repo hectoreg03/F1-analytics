@@ -1,0 +1,601 @@
+\documentclass[11pt, a4paper]{article}
+
+% --- PREÁMBULO UNIVERSAL ---
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[top=2.5cm, bottom=2.5cm, left=2.5cm, right=2.5cm]{geometry}
+\usepackage[spanish, es-tabla, es-nodecimaldot]{babel}
+\usepackage{mathptmx} % Fuente tipo Times, profesional y legible
+
+% Paquetes para gráficos y tablas
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{parskip} % Añade espacio entre párrafos
+\usepackage{listings} % Listados de código (Anexo)
+\lstset{
+    basicstyle=\ttfamily\footnotesize,
+    breaklines=true,
+    frame=single,
+    numbers=left,
+    numberstyle=\tiny\color{gray},
+    keywordstyle=\color{blue},
+    commentstyle=\color{gray!90},
+    stringstyle=\color{teal},
+    showstringspaces=false,
+    columns=fullflexible,
+    captionpos=b,
+    literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1 {ñ}{{\~n}}1 {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1 {Ú}{{\'U}}1 {Ñ}{{\~N}}1
+}
+
+% Configuración de enlaces
+\usepackage{hyperref}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=darkgray,
+    filecolor=black,
+    urlcolor=blue,
+    pdftitle={Reporte Final de Machine Learning},
+}
+
+\begin{document}
+
+% ---------------------------------------------------------
+% PORTADA
+% ---------------------------------------------------------
+\begin{titlepage}
+    \centering
+    {\large \textsc{Universidad Panamericana} \par}
+    {\large Facultad de Ingeniería \par}
+    \vspace{1cm}
+
+    \includegraphics[width=0.5\textwidth]{Logo.jpg}
+
+    \vspace{2.5cm}
+
+    {\Huge \textbf{Predicción de Tiempos de Vuelta en F1}\par}
+    \vspace{0.5cm}
+    {\Large \textit{Desarrollo, entrenamiento y validación de un modelo predictivo para la toma de decisiones estratégicas}\par}
+
+    \vspace{3cm}
+
+    {\Large \textbf{Elaborado por:}\par}
+    \vspace{0.5cm}
+    {\Large Héctor Manuel Eguiarte Carlos\par}
+    \vspace{0.2cm}
+    {\Large Sinuhe Tijash Salamanca Ramos\par}
+    \vspace{0.2cm}
+    {\Large Eduardo Martínez\par}
+
+    \vfill
+    {\large \today\par}
+\end{titlepage}
+
+% ---------------------------------------------------------
+% ÍNDICE (Hoja separada)
+% ---------------------------------------------------------
+\tableofcontents
+\newpage
+
+% ---------------------------------------------------------
+% INTRODUCCIÓN (Hoja separada)
+% ---------------------------------------------------------
+\section{Introducción}
+
+El automovilismo es una pasión que compartimos como equipo y que ha impulsado buena parte de nuestra trayectoria universitaria. De hecho, uno de nosotros tuvo el privilegio de formar parte durante cuatro años del equipo de carreras de la Universidad Panamericana, una experiencia que nos mostró que las carreras no se ganan solo en la pista, sino en el garaje y en los datos.
+
+En aquel entonces se diseñó un pequeño sistema básico para recolectar fragmentos de información del coche. Aunque lográbamos capturar datos, nunca tuvimos la capacidad de procesarlos a fondo para obtener inteligencia real. Esa "espina" se quedó clavada: teníamos los datos, pero nos faltaba el modelo.
+
+Este proyecto es la culminación de esa inquietud. Nuestro objetivo fue cerrar ese ciclo: tomar información real de telemetría y construir el sistema predictivo que siempre quisimos tener en el equipo. La meta es clara: predecir con precisión el tiempo de vuelta (\textit{LapTime}) para que un estratega pueda tomar decisiones informadas antes de que el coche siquiera cruce la línea de meta.
+
+\newpage
+
+% ---------------------------------------------------------
+% HIPÓTESIS (Hoja separada)
+% ---------------------------------------------------------
+\section{Hipótesis}
+
+\subsection{Hipótesis iniciales (primera entrega de avances)}
+En la primera entrega de avances planteamos hipótesis optimistas, centradas en la \textbf{precisión}:
+\begin{itemize}
+    \item \textbf{(I1)} Es posible predecir el tiempo de vuelta (\textit{LapTime}) de un piloto con \textbf{alta precisión} a partir de información disponible antes de la vuelta (referencia del circuito, vida del neumático, clima, etc.).
+    \item \textbf{(I2)} La variable \textit{CircuitRefTime} (promedio de cualificación) será la más informativa, al fijar la línea base de rendimiento de cada pista.
+    \item \textbf{(I3)} Los modelos no lineales basados en árboles (Random Forest, Gradient Boosting) superarán a los modelos lineales.
+\end{itemize}
+En ese momento, el "éxito" se medía de forma implícita como un $R^2$ alto / error bajo sobre una división aleatoria de los datos.
+
+\subsection{Hipótesis finales}
+Durante el desarrollo —y sobre todo tras una validación más honesta— refinamos las hipótesis. El cambio principal no fue de variables, sino de \textbf{cómo medimos el éxito}: pasamos de "alta precisión en una división aleatoria" a "capacidad real de generalizar a datos no vistos". Formalizamos la prueba con el coeficiente de determinación $R^2$ como estadístico ($R^2 > 0$ significa predecir mejor que la línea base trivial de usar siempre el promedio):
+\begin{itemize}
+    \item \textbf{Hipótesis base / alterna ($H_1$):} A partir de información disponible \textit{antes} de la vuelta, es posible predecir el ritmo de carrera \textbf{mejor que la línea base} ($R^2 > 0$) \textbf{incluso al generalizar a datos no vistos} (Grandes Premios o temporadas fuera del entrenamiento), con utilidad práctica para la estrategia.
+    \item \textbf{Hipótesis nula ($H_0$):} El modelo \textbf{no} supera a la línea base al evaluarse de forma honesta sobre datos no vistos; es decir, $R^2 \leq 0$ y el "acierto" observado se debe a fugas de información o a memorizar la identidad del circuito.
+\end{itemize}
+Las hipótesis (I2) e (I3) se mantuvieron (se confirman en las Secciones \ref{sec:validacion} y de modelos). Lo que cambió fue (I1): la "alta precisión" inicial resultó ser, en gran parte, un artefacto de estar midiendo el circuito y no el ritmo. En las Conclusiones (Sección \ref{sec:conclusiones}) discutimos en qué condiciones se rechaza o no $H_0$.
+
+\newpage
+
+% ---------------------------------------------------------
+% EDA (Hoja separada)
+% ---------------------------------------------------------
+\section{Generación y Análisis de Datos}
+
+A diferencia de proyectos académicos estándar donde se descarga una base de datos lista, para este trabajo decidimos construir nuestra propia fuente de verdad. Utilizamos \textbf{FastF1}, una herramienta potente que permite extraer telemetría oficial y tiempos de la Fórmula 1.
+
+\subsection{Curaduría de la Información}
+Tener acceso a "todo" puede ser tan problemático como no tener nada. Nos encontramos con una cantidad masiva de datos crudos que tuvimos que filtrar meticulosamente antes de siquiera generar el archivo preliminar. El dataset final se estructura como una matriz masiva donde cada fila representa una vuelta individual de carrera, abarcando \textbf{todos los pilotos, todas sus vueltas y todos los circuitos} de la temporada.
+
+Para garantizar que el modelo aprendiera sobre el rendimiento puro del coche y no sobre las circunstancias de la carrera, aplicamos un filtrado manual riguroso \textbf{antes de generar el dataset preliminar}. Eliminamos explícitamente:
+\begin{itemize}
+    \item Vueltas con telemetría incompleta o errores en los tiempos crudos.
+    \item Sesiones bajo lluvia o condiciones de pista húmeda.
+    \item Vueltas de entrada y salida de boxes (\textit{Pit Stops}).
+    \item Vueltas afectadas por banderas amarillas, rojas o \textit{Safety Car}.
+\end{itemize}
+
+Gracias a este pre-filtrado, el archivo \texttt{preliminary\_data.csv} con sus más de 19,000 registros ya presentaba una integridad excepcional (Figura \ref{fig:eda_inicial}). No había valores nulos ni tiempos absurdamente altos provocados por neutralizaciones de carrera.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}{0.48\textwidth}
+        \includegraphics[width=\linewidth]{heatmap_nulos.png}
+        \caption{Integridad: Datos completos gracias al filtrado previo.}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.48\textwidth}
+        \includegraphics[width=\linewidth]{distribucion_LapTime_datosOrg.png}
+        \caption{Distribución de tiempos de vuelta (condiciones de carrera limpia).}
+    \end{subfigure}
+    \caption{Diagnóstico inicial de los datos extraídos.}
+    \label{fig:eda_inicial}
+\end{figure}
+
+\vspace{1cm}
+
+\subsection{Ingeniería de Variables Estratégicas}
+Para que el modelo fuera útil tácticamente, no solo usamos los datos crudos, sino que desarrollamos nuestras propias características (\textit{Feature Engineering}). La más importante fue \textbf{CircuitRefTime}. Esta variable no viene en la telemetría; la calculamos promediando los tiempos de vuelta de \textbf{cualificación} de todos los pilotos para cada circuito.
+
+Esto es crucial porque el dataset de entrenamiento contiene exclusivamente datos de \textbf{carrera} (ritmo más lento por carga de combustible y gestión). Al inyectar el promedio de cualificación como referencia, le damos al modelo una "línea base" del rendimiento máximo posible en esa pista específica, permitiéndole entender si una vuelta de carrera es objetivamente rápida o lenta en relación al potencial del circuito.
+
+Además, analizamos la vida del neumático (\textit{TyreLife}), factor crítico para las paradas en boxes, y la temperatura del asfalto, vital para la gestión térmica. Las gráficas confirman la variedad de escenarios capturados.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}{0.48\textwidth}
+        \includegraphics[width=\linewidth]{distribucion_TyreLife.png}
+        \caption{Vida del Neumático}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.48\textwidth}
+        \includegraphics[width=\linewidth]{distribucion_CircuitRefTime.png}
+        \caption{Tiempo de Referencia (Promedio Cualificación)}
+    \end{subfigure}
+
+    \vspace{0.5cm}
+
+    \begin{subfigure}{0.48\textwidth}
+        \includegraphics[width=\linewidth]{distribucion_LapNumber.png}
+        \caption{Número de Vuelta}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.48\textwidth}
+        \includegraphics[width=\linewidth]{distribucion_TrackTemp.png}
+        \caption{Temperatura de Pista}
+    \end{subfigure}
+    \caption{Análisis de las variables numéricas clave para la estrategia.}
+    \label{fig:factores_carrera}
+\end{figure}
+
+\newpage
+
+\subsection{Equipos y Neumáticos}
+Nos aseguramos de extraer datos de todos los equipos y tipos de compuestos para evitar sesgos. Como se ve en la Figura \ref{fig:categorias}, tenemos una representación equilibrada de las escuderías principales (Red Bull, Ferrari, Mercedes), lo que asegura que nuestro modelo aprenderá física de carreras y no solo el rendimiento de un coche específico.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}{0.48\textwidth}
+        \includegraphics[width=\linewidth]{barras_Compound.png}
+        \caption{Tipos de Neumáticos}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.48\textwidth}
+        \includegraphics[width=\linewidth]{barras_Team.png}
+        \caption{Equipos}
+    \end{subfigure}
+    \caption{Distribución de categorías en el dataset generado.}
+    \label{fig:categorias}
+\end{figure}
+
+\subsection{Correlaciones y Estrategia de Modelado}
+El análisis de correlación (Figura \ref{fig:corr}) reveló una dependencia muy fuerte (0.92) entre el \textit{LapTime} y el \textit{CircuitRefTime}. Esta relación resultó ser un arma de doble filo. Por un lado, da al modelo una base sólida del rendimiento de cada pista; por otro, significa que gran parte del "acierto" al predecir el tiempo \textbf{absoluto} proviene simplemente de identificar en qué circuito estamos.
+
+En su momento interpretamos esta dominancia como algo positivo (el modelo no "pierde tiempo" aprendiendo la pista). Sin embargo, como mostramos más adelante en la Sección \ref{sec:validacion}, esta misma dependencia es la que infla métricas como el $R^2$ y nos obligó a replantear cómo medíamos el éxito del modelo.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{heatmap_correlacion_datosOrg.png}
+    \caption{Mapa de correlaciones entre las variables extraídas.}
+    \label{fig:corr}
+\end{figure}
+
+\newpage
+
+% ---------------------------------------------------------
+% PREPROCESAMIENTO (Hoja separada)
+% ---------------------------------------------------------
+\section{Preprocesamiento}
+
+Aunque los datos ya venían limpios de eventos mayores (como lluvia o banderas rojas), sabíamos que aún existía ruido sutil que podía afectar la precisión del modelo. Por eso diseñamos un proceso de refinamiento final:
+
+\begin{enumerate}
+    \item \textbf{Detección de Errores de Conducción (Isolation Forest):} Dado que ya habíamos eliminado las vueltas lentas por causas externas (Safety Cars, Pits), el uso del algoritmo \textit{Isolation Forest} tuvo un propósito mucho más específico y técnico. Lo configuramos para detectar anomalías sutiles en la telemetría que correspondieran a \textbf{errores de conducción} (como un bloqueo de frenos, una salida de pista leve o una trazada incorrecta). Estas vueltas, aunque válidas reglamentariamente, tienen un efecto negativo considerable en el tiempo que no obedece al rendimiento del coche, y por lo tanto, debían ser excluidas para entrenar al modelo solo con vueltas representativas del potencial real.
+
+    \item \textbf{Estandarización de Nombres:} Pensando a futuro, normalizamos todos los textos. Sabíamos que en la temporada 2025 los equipos podrían cambiar sus nombres ligeramente (por ejemplo, por patrocinadores), así que convertimos todo a minúsculas y quitamos espacios extra para evitar errores tontos de compatibilidad.
+
+    \item \textbf{Traducción de Datos:} Convertimos toda la información de texto (como los nombres de los equipos o el tipo de llanta) a números usando una técnica llamada \textit{One-Hot Encoding}. Esto es necesario porque los modelos matemáticos solo entienden números, no palabras.
+\end{enumerate}
+
+\newpage
+
+% ---------------------------------------------------------
+% MODELOS (Hoja separada)
+% ---------------------------------------------------------
+\section{Comparación de Modelos}
+
+Para encontrar la mejor solución, pusimos a competir varios algoritmos. Queríamos ver cuál era capaz de entender mejor la complejidad de las carreras. Probamos desde modelos muy simples como la Regresión Lineal hasta otros más complejos como Random Forest y Gradient Boosting.
+
+\subsection{Resultados}
+La diferencia fue enorme. Los modelos simples no pudieron captar bien los detalles finos, como el hecho de que el desgaste de las llantas no afecta la velocidad de manera lineal. En cambio, los modelos basados en árboles de decisión funcionaron increíblemente bien.
+
+Como se ve en las gráficas comparativas, \textbf{Random Forest} fue el claro ganador. Tuvo el error más bajo de todos y la mayor precisión.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}{0.32\textwidth}
+        \includegraphics[width=\linewidth]{comparacion_r2.png}
+        \caption{Precisión ($R^2$)}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.32\textwidth}
+        \includegraphics[width=\linewidth]{comparacion_rmse.png}
+        \caption{Error (RMSE)}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.32\textwidth}
+        \includegraphics[width=\linewidth]{comparacion_mae.png}
+        \caption{Error Absoluto (MAE)}
+    \end{subfigure}
+    \caption{Comparativa de desempeño. Random Forest es el mejor.}
+    \label{fig:comparativa_modelos}
+\end{figure}
+
+Decidimos quedarnos con Random Forest porque, además de ser preciso, es un modelo muy estable y difícil de "confundir" (es resistente al \textit{overfitting}).
+
+\subsection{¿Qué es lo más importante?}
+Le preguntamos a nuestro modelo cuáles eran las variables que más usaba para tomar decisiones. Su respuesta validó nuestra ingeniería de características: la variable más importante es, por mucho, \textbf{CircuitRefTime}. Esto confirma que inyectar el promedio de cualificación fue una decisión acertada, aunque también anticipa el problema de validación que abordamos más adelante. Después de eso, el desgaste de neumáticos (\textit{TyreLife}) es el factor determinante para el ritmo de carrera.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{feature_importance.png}
+    \caption{Variables más importantes para el modelo.}
+    \label{fig:importancia}
+\end{figure}
+
+\newpage
+
+% ---------------------------------------------------------
+% REFINAMIENTO (Hoja separada)
+% ---------------------------------------------------------
+\section{Mejora del Modelo}
+
+No nos conformamos con el primer resultado. Tomamos nuestro modelo de Random Forest y nos dedicamos a ajustar todas las "tuercas" internas (los hiperparámetros) para hacerlo aún mejor.
+
+\textbf{Automatización del Proceso:}
+En lugar de intentar adivinar manualmente qué configuración funcionaría mejor, decidimos automatizar el proceso de optimización. Implementamos una búsqueda aleatoria de hiperparámetros (\textit{RandomizedSearchCV}), una técnica que nos permitió explorar sistemáticamente cientos de combinaciones posibles.
+
+El algoritmo probó automáticamente diferentes variaciones en la arquitectura del Random Forest: desde cambiar el número de árboles hasta ajustar la profundidad máxima de cada rama o la cantidad mínima de datos necesarios para tomar una decisión. Cada combinación fue evaluada múltiples veces usando validación cruzada para asegurar que el resultado fuera robusto y no fruto del azar. Gracias a este barrido exhaustivo, el sistema convergió hacia la configuración óptima que maximiza la precisión sin caer en el error de memorizar los datos de entrenamiento.
+
+\subsection{Resultados Finales del Entrenamiento}
+El esfuerzo valió la pena. Conseguimos un modelo que, en las pruebas controladas (división aleatoria), funcionó casi perfecto:
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lcl}
+        \toprule
+        \textbf{Métrica} & \textbf{Resultado} & \textbf{Nuestra interpretación} \\
+        \midrule
+        $R^2$ & \textbf{0.9958} & El modelo entiende el 99.6\% de lo que pasa en la pista. \\
+        MAE & \textbf{0.369s} & En promedio, nos equivocamos por menos de medio segundo. \\
+        \bottomrule
+    \end{tabular}
+    \caption{Rendimiento del modelo ya optimizado (validación interna aleatoria).}
+\end{table}
+
+También generamos una curva de aprendizaje para asegurarnos de que el modelo no estuviera simplemente memorizando las respuestas. Las líneas convergen muy bien, lo que significa que el modelo realmente está aprendiendo patrones.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{rf_curva_aprendizaje.png}
+    \caption{Curva de Aprendizaje mostrando un comportamiento sano.}
+    \label{fig:learning_curve}
+\end{figure}
+
+\newpage
+
+% ---------------------------------------------------------
+% ERRORES (Hoja separada)
+% ---------------------------------------------------------
+\section{Análisis de Errores}
+
+Para estar seguros de nuestro modelo, hicimos una auditoría de sus errores. Queríamos ver cuándo fallaba y por qué.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1.0\textwidth]{dashboard_analisis_errores.png}
+    \caption{Dashboard completo del análisis de errores.}
+    \label{fig:dashboard_errores}
+\end{figure}
+
+En la gráfica de residuos, vimos una nube de puntos muy bien distribuida alrededor del cero. Esto es excelente porque significa que el modelo no tiene "favoritos": predice igual de bien las vueltas rápidas que las lentas. Sin embargo, vimos algunos puntos aislados con errores grandes (de más de 6 segundos). Esto es normal, ya que siempre hay eventos impredecibles en una carrera, como un error del piloto o una ráfaga de viento, que la telemetría no puede ver.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{residuos_plot.png}
+    \caption{Los errores se distribuyen aleatoriamente, lo cual es buena señal.}
+    \label{fig:residuos}
+\end{figure}
+
+\newpage
+
+% ---------------------------------------------------------
+% VALIDACIÓN HONESTA (Hoja separada)
+% ---------------------------------------------------------
+\section{Validación Honesta: Más Allá del $R^2$}
+\label{sec:validacion}
+
+Un $R^2$ de 0.9958 es sospechosamente alto. Antes de confiar en él, nos hicimos una pregunta incómoda: ¿el modelo realmente entiende el ritmo de carrera, o solo está aprendiendo a identificar el circuito? Para responderla, introdujimos dos cambios metodológicos.
+
+\begin{enumerate}
+    \item \textbf{Reformular el objetivo (\textit{pace-delta}):} en lugar de predecir el \textit{LapTime} absoluto, predecimos el \textbf{déficit de ritmo} respecto a la cualificación, $PaceDelta = LapTime - CircuitRefTime$. Así el modelo ya no puede "ganar" simplemente sabiendo en qué circuito está; debe aprender los factores que de verdad mueven el ritmo.
+    \item \textbf{Validación por Gran Premio (\textit{GroupKFold}):} en lugar de una división aleatoria, entrenamos con unos circuitos y predecimos \textbf{Grandes Premios que el modelo nunca vio} —el escenario real de un estratega—. Una división aleatoria filtra información entre vueltas casi idénticas del mismo \textit{stint} y, por lo tanto, sobreestima el rendimiento.
+\end{enumerate}
+
+El resultado fue revelador (Figura \ref{fig:honest}). Al medir el problema de forma honesta, el $R^2$ se desploma de un casi perfecto 0.996 a un valor \textbf{negativo} (aproximadamente $-0.6$).
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lc}
+        \toprule
+        \textbf{Esquema de evaluación} & \textbf{$R^2$} \\
+        \midrule
+        v1 — Tiempo absoluto, división aleatoria & 0.996 \\
+        v2 — \textit{Pace-delta}, GroupKFold por Gran Premio & $\approx -0.6$ \\
+        \bottomrule
+    \end{tabular}
+    \caption{El $R^2$ honesto revela la verdadera dificultad del problema.}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.7\textwidth]{fig_v1_vs_v2.png}
+    \caption{El $0.996$ medía principalmente el circuito; al predecir Grandes Premios no vistos el desempeño se desploma.}
+    \label{fig:honest}
+\end{figure}
+
+Un $R^2$ negativo significa que, al enfrentar un circuito totalmente nuevo, el modelo es incluso peor que apostar siempre por el promedio. Y esto \textbf{no es un fallo}: es la verdad que el 0.996 nos estaba ocultando. La razón es que cada pista tiene su propio desfase entre cualificación y carrera, imposible de inferir sin haberla visto antes. De hecho, al recalcular la importancia de variables sobre el \textit{pace-delta} (Figura \ref{fig:v2_diagnostico}, izquierda), el circuito sigue siendo el factor dominante, seguido del combustible, el compuesto de neumático y el número de vuelta —es decir, física de carrera y no identidad de la pista. A la derecha, al ocultar por completo un Gran Premio (Mónaco) y predecirlo, el error medio sobre el tiempo reconstruido es de aproximadamente 5.7 segundos: el modelo captura la tendencia, pero no la precisión que exigiría una estrategia en tiempo real.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}{0.48\textwidth}
+        \includegraphics[width=\linewidth]{fig_perm_importance.png}
+        \caption{Importancia por permutación (modelo \textit{pace-delta} v2).}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.48\textwidth}
+        \includegraphics[width=\linewidth]{fig_real_vs_pred.png}
+        \caption{Gran Premio de Mónaco oculto: real vs. predicho.}
+    \end{subfigure}
+    \caption{Diagnóstico de la nueva versión del modelo (v2): qué impulsa el ritmo y cómo predice un Gran Premio nunca visto.}
+    \label{fig:v2_diagnostico}
+\end{figure}
+
+\newpage
+
+% ---------------------------------------------------------
+% PRODUCCIÓN 2025 (Hoja separada)
+% ---------------------------------------------------------
+\section{Prueba con Datos 2025}
+
+Como segunda prueba de generalización —esta vez en el tiempo, no entre circuitos— evaluamos el modelo en datos completamente nuevos de la temporada 2025 que nunca había visto.
+
+\subsection{Resultados en Producción}
+Tenemos que ser honestos: los resultados confirmaron la lección de la sección anterior. Al procesar los datos de 2025, el rendimiento del modelo cayó de manera considerable. Pasamos de tener una precisión casi perfecta a tener errores mucho más grandes.
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lcc}
+        \toprule
+        \textbf{Métrica} & \textbf{Entrenamiento} & \textbf{Producción (2025)} \\
+        \midrule
+        $R^2$ (Precisión) & 0.9958 & \textbf{0.8101} \\
+        MAE (Error Promedio) & 0.369s & \textbf{3.3535s} \\
+        RMSE (Error Global) & 0.6876 & \textbf{4.6419s} \\
+        \bottomrule
+    \end{tabular}
+    \caption{Comparativa: El error aumentó drásticamente en producción.}
+\end{table}
+
+Como se puede ver en la gráfica de abajo, los puntos ya no están pegados a la línea perfecta. Hay mucha más dispersión. El error promedio subió a más de 3 segundos por vuelta, lo cual es demasiado alto para una estrategia de carrera en tiempo real.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\textwidth]{reporte_produccion_2025.png}
+    \caption{Desempeño en 2025: Se nota claramente el aumento del error.}
+    \label{fig:produccion_2025}
+\end{figure}
+
+\subsection{¿Por qué bajó?}
+Predecir una nueva temporada implica un cambio de reglas: es probable que en 2025 los coches tengan una aerodinámica diferente o que los neumáticos hayan cambiado su compuesto. Nuestro modelo aprendió las reglas del pasado a la perfección, pero no pudo adaptarse a las nuevas condiciones físicas. Sumado a la validación por Gran Premio de la sección anterior, queda claro un mismo mensaje desde dos ángulos: un $R^2$ alto en pruebas internas no garantiza utilidad cuando el modelo enfrenta algo realmente nuevo.
+
+\newpage
+
+% ---------------------------------------------------------
+% CONCLUSIÓN (Hoja separada)
+% ---------------------------------------------------------
+\section{Conclusiones}
+\label{sec:conclusiones}
+
+Este proyecto fue una gran experiencia de aprendizaje. Logramos construir un modelo de \textbf{Random Forest} técnicamente sólido con los datos históricos, alcanzando una precisión interna cercana al 99\%, entendimos qué variables definen una carrera y aprendimos a limpiar y procesar datos complejos con éxito.
+
+\subsection*{Contraste de hipótesis}
+El resultado del contraste depende crucialmente del esquema de validación (estadístico de referencia: $R^2$):
+\begin{itemize}
+    \item \textbf{Validación interna (división aleatoria):} $R^2 = 0.996 \gg 0$, por lo que \textbf{rechazamos $H_0$}. Sin embargo, esta evidencia es engañosa: parte del acierto proviene de identificar el circuito, no de anticipar el ritmo.
+    \item \textbf{Circuitos no vistos (GroupKFold por Gran Premio):} $R^2 \approx -0.6$, por lo que \textbf{no podemos rechazar $H_0$}; para una pista nueva el modelo no supera a la media.
+    \item \textbf{Nueva temporada 2025 (circuitos conocidos):} $R^2 = 0.81 > 0$, por lo que \textbf{rechazamos $H_0$}, aunque con utilidad práctica limitada (error de 3.35s).
+\end{itemize}
+En síntesis, la hipótesis base $H_1$ se sostiene \textbf{solo parcialmente}: el modelo es genuinamente predictivo dentro de su dominio conocido, pero $H_0$ sobrevive en el escenario más exigente —predecir un circuito enteramente nuevo—. Ese matiz, y no el 99\% inicial, es el verdadero hallazgo del proyecto.
+
+Sin embargo, la lección central del proyecto fue de \textbf{honestidad metodológica}. Tanto la validación por Gran Premio (con un $R^2$ negativo al predecir circuitos nunca vistos) como la prueba con datos de 2025 (con la precisión cayendo al 81\% y el error subiendo a 3.35 segundos) nos mostraron lo mismo: ese 99\% medía en gran parte el circuito, no la verdadera capacidad de anticipar el ritmo. La conclusión que nos llevamos es que los modelos de Machine Learning no son estáticos ni deben juzgarse con métricas complacientes; necesitan una validación que imite el uso real —predecir lo no visto— y un mantenimiento constante para seguir siendo útiles cuando el mundo real cambia.
+
+\newpage
+
+% ---------------------------------------------------------
+% REFERENCIAS
+% ---------------------------------------------------------
+\begin{thebibliography}{9}
+\addcontentsline{toc}{section}{Referencias}
+
+\bibitem{fastf1} \textit{FastF1 — Documentation}. \url{https://docs.fastf1.dev/}
+
+\bibitem{fastf1gallery} \textit{FastF1 — Examples Gallery}. Base de las funciones de visualización de telemetría (\texttt{plot\_speed\_on\_track}, \texttt{plot\_gear\_shifts\_on\_track}, \texttt{plot\_driver\_laptimes}, \texttt{plot\_team\_pace\_ranking}, etc.). \url{https://docs.fastf1.dev/examples_gallery/index.html}
+
+\bibitem{sklearn} Pedregosa, F. \textit{et al.} (2011). \textit{Scikit-learn: Machine Learning in Python}. Journal of Machine Learning Research, 12, 2825--2830.
+
+\bibitem{pandas} McKinney, W. (2010). \textit{Data Structures for Statistical Computing in Python}. Proceedings of the 9th Python in Science Conference.
+
+\bibitem{numpy} Harris, C. R. \textit{et al.} (2020). \textit{Array programming with NumPy}. Nature, 585, 357--362.
+
+\bibitem{matplotlib} Hunter, J. D. (2007). \textit{Matplotlib: A 2D Graphics Environment}. Computing in Science \& Engineering, 9(3), 90--95.
+
+\bibitem{seaborn} Waskom, M. L. (2021). \textit{seaborn: statistical data visualization}. Journal of Open Source Software, 6(60), 3021.
+
+\end{thebibliography}
+
+\newpage
+
+% ---------------------------------------------------------
+% ANEXO
+% ---------------------------------------------------------
+\appendix
+\section{Anexo: Código y Reproducibilidad}
+
+\subsection{Repositorio}
+El código completo del proyecto está disponible en el repositorio público:
+\begin{center}
+\url{https://github.com/hectoreg03/F1-analytics}
+\end{center}
+Archivos principales: \texttt{F1\_Proyecto\_Completo.ipynb} (extracción + modelos v1/v2 + reporte automático), y \texttt{app.py} junto con \texttt{f1\_analysis.py} (dashboard interactivo de telemetría en Streamlit).
+
+\subsection{Reproducibilidad}
+\begin{enumerate}
+    \item Instalar dependencias: \texttt{pip install fastf1 scikit-learn pandas numpy matplotlib seaborn}.
+    \item Ejecutar \texttt{F1\_Proyecto\_Completo.ipynb} de principio a fin. La Sección 1 genera \texttt{preliminary\_data.csv} desde FastF1 (reutiliza el archivo si ya existe); la Sección 3 entrena, valida y guarda el modelo.
+    \item Para la exploración visual interactiva: \texttt{streamlit run app.py}.
+\end{enumerate}
+
+\subsection{Extracción del dataset (FastF1)}
+\begin{lstlisting}[language=Python, caption={Compilacion del dataset de ritmo de carrera desde FastF1.}]
+import fastf1, pandas as pd
+
+def create_race_pace_dataset(year):
+    schedule = fastf1.get_event_schedule(year, include_testing=False)
+    completed = schedule[schedule['EventDate'] < pd.Timestamp.now()]
+    all_laps = []
+    for _, ev in completed.iterrows():
+        rnd, name = ev['RoundNumber'], ev['EventName']
+        # Referencia del circuito: promedio de las mejores vueltas de Qualy
+        q = fastf1.get_session(year, rnd, 'Q'); q.load(telemetry=False, weather=False)
+        drivers = pd.unique(q.laps['Driver'])
+        q_best = [q.laps.pick_drivers(d).pick_fastest()['LapTime'].total_seconds()
+                  for d in drivers]
+        circuit_ref = sum(q_best) / len(q_best)
+        # Vueltas de carrera filtradas (bandera verde, sin entradas/salidas de pits)
+        r = fastf1.get_session(year, rnd, 'R'); r.load(weather=True)
+        for d in drivers:
+            laps = r.laps.pick_drivers(d)
+            clean = laps[(laps['TrackStatus'] == '1') &
+                         laps['PitInTime'].isnull() &
+                         laps['PitOutTime'].isnull()].dropna(subset=['LapTime'])
+            if clean.empty: continue
+            w = clean.get_weather_data().reset_index(drop=True)
+            all_laps.append(pd.DataFrame({
+                'LapTime': clean['LapTime'].dt.total_seconds().values,
+                'LapNumber': clean['LapNumber'].values, 'TyreLife': clean['TyreLife'].values,
+                'Compound': clean['Compound'].values, 'Team': clean['Team'].values,
+                'Driver': d, 'EventName': name, 'CircuitRefTime': circuit_ref,
+                'TrackTemp': w['TrackTemp'].values, 'AirTemp': w['AirTemp'].values,
+                'Humidity': w['Humidity'].values, 'Rainfall': w['Rainfall'].values}))
+    return pd.concat(all_laps, ignore_index=True).dropna()
+\end{lstlisting}
+
+\subsection{Modelado: comparacion (v1) y validacion honesta por Gran Premio (v2)}
+\begin{lstlisting}[language=Python, caption={Entrenamiento v1 (division aleatoria) y v2 (pace-delta + GroupKFold).}]
+import numpy as np, pandas as pd
+from sklearn.model_selection import train_test_split, GroupKFold
+from sklearn.compose import ColumnTransformer
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.pipeline import Pipeline
+from sklearn.ensemble import RandomForestRegressor, HistGradientBoostingRegressor
+from sklearn.metrics import r2_score
+
+df = pd.read_csv('preliminary_data.csv')
+NUM = ['LapNumber','TyreLife','CircuitRefTime','TrackTemp','AirTemp','Humidity','Rainfall']
+CAT = ['Compound','Team','Driver','EventName']
+
+# --- v1: predecir LapTime absoluto con division aleatoria ---
+X, y = df[NUM+CAT], df['LapTime']
+Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.2, random_state=42)
+prep = ColumnTransformer([('n', StandardScaler(), NUM),
+                          ('c', OneHotEncoder(handle_unknown='ignore'), CAT)])
+rf = Pipeline([('p', prep), ('m', RandomForestRegressor(n_estimators=200, random_state=42))])
+rf.fit(Xtr, ytr)
+print('v1 R2:', r2_score(yte, rf.predict(Xte)))      # ~0.996 (enganoso)
+
+# --- v2: pace-delta + validacion por Gran Premio (GroupKFold) ---
+df['PaceDelta'] = df['LapTime'] - df['CircuitRefTime']
+Xc = df[NUM+CAT].copy()
+for c in CAT: Xc[c] = Xc[c].astype('category')
+hgb = HistGradientBoostingRegressor(categorical_features='from_dtype', random_state=42)
+scores = []
+for tr, te in GroupKFold(5).split(Xc, df['PaceDelta'], groups=df['EventName']):
+    hgb.fit(Xc.iloc[tr], df['PaceDelta'].iloc[tr])
+    scores.append(r2_score(df['PaceDelta'].iloc[te], hgb.predict(Xc.iloc[te])))
+print('v2 R2 (GP no vistos):', np.mean(scores))       # ~ -0.6 (honesto)
+\end{lstlisting}
+
+\subsection{Código de visualización}
+Las funciones de visualización están adaptadas de la galería oficial de ejemplos de FastF1 \cite{fastf1gallery}. Ejemplo (mapa de velocidad sobre el trazado):
+\begin{lstlisting}[language=Python, caption={Mapa de velocidad sobre el trazado (adaptado de FastF1).}]
+import numpy as np, matplotlib.pyplot as plt
+from matplotlib.collections import LineCollection
+
+def get_speed_map(session, driver):
+    lap = session.laps.pick_drivers(driver).pick_fastest()
+    tel = lap.get_telemetry()
+    x, y = tel['X'].to_numpy(), tel['Y'].to_numpy()
+    points = np.array([x, y]).T.reshape(-1, 1, 2)
+    segments = np.concatenate([points[:-1], points[1:]], axis=1)
+    fig, ax = plt.subplots(figsize=(12, 7))
+    norm = plt.Normalize(tel['Speed'].min(), tel['Speed'].max())
+    lc = LineCollection(segments, cmap='plasma', norm=norm)
+    lc.set_array(tel['Speed']); ax.add_collection(lc)
+    ax.axis('off'); ax.set_aspect('equal')
+    plt.colorbar(lc, ax=ax, label='Velocidad (km/h)')
+    return fig
+\end{lstlisting}
+
+\end{document}
